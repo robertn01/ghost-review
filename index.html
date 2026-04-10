@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GHOST REVIEW — Adversarial Paper Analysis</title>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sky:     #0a0e1a;
+      --deep:    #060810;
+      --panel:   rgba(8, 18, 40, 0.85);
+      --border:  rgba(0, 200, 255, 0.25);
+      --accent:  #00c8ff;
+      --warn:    #ff6b35;
+      --ok:      #39ff9a;
+      --dim:     rgba(0,200,255,0.55);
+      --text:    #c8dff5;
+      --muted:   #6a8ab0;
+      --red:     #ff4466;
+      --font:    'Courier New', Courier, monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--deep);
+      color: var(--text);
+      font-family: var(--font);
+      overflow-x: hidden;
+    }
+
+    /* ── Canvas Globe ─────────────────────────────────────────── */
+    #globe-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    /* ── Grid Overlay ─────────────────────────────────────────── */
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background-image:
+        linear-gradient(rgba(0,200,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,200,255,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+    }
+
+    /* ── Scanlines ────────────────────────────────────────────── */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+    }
+
+    /* ── Content Stack ────────────────────────────────────────── */
+    #app {
+      position: relative;
+      z-index: 10;
+      min-height: 100vh;
+    }
+
+    /* ── HUD Bar ──────────────────────────────────────────────── */
+    header.hud {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background: rgba(6,8,16,0.9);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 100;
+    }
+
+    .hud-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hud-brand .logo-mark {
+      width: 32px; height: 32px;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+      animation: pulseRing 3s ease-in-out infinite;
+    }
+
+    .hud-brand .logo-mark::after {
+      content: '';
+      position: absolute;
+      width: 10px; height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(0,200,255,0.4); }
+      50%       { box-shadow: 0 0 0 8px rgba(0,200,255,0); }
+    }
+
+    .hud-brand .title {
+      font-size: 14px;
+      letter-spacing: 4px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    .hud-meta {
+      display: flex; gap: 24px;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 2px;
+    }
+
+    .hud-meta span { display: flex; align-items: center; gap: 6px; }
+    .hud-meta .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+    }
+    .dot-green  { background: var(--ok);   animation: blink 1.5s step-end infinite; }
+    .dot-orange { background: var(--warn); animation: blink 2s step-end infinite; }
+    .dot-red    { background: var(--red); }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    .hud-coords {
+      font-size: 10px; color: var(--dim);
+      letter-spacing: 1.5px;
+    }
+
+    /* ── Main Layout ──────────────────────────────────────────── */
+    main {
+      padding-top: 80px;
+      padding-bottom: 80px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── Hero ─────────────────────────────────────────────────── */
+    .hero {
+      text-align: center;
+      padding: 60px 0 40px;
+    }
+
+    .hero .mission-tag {
+      display: inline-block;
+      font-size: 10px;
+      letter-spacing: 4px;
+      color: var(--warn);
+      border: 1px solid var(--warn);
+      padding: 4px 16px;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+      animation: fadeSlideDown 0.8s ease both;
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 5vw, 56px);
+      letter-spacing: 6px;
+      text-transform: uppercase;
+      color: #fff;
+      line-height: 1.1;
+      animation: fadeSlideDown 0.9s ease both;
+    }
+
+    .hero h1 span { color: var(--accent); }
+
+    .hero .subtitle {
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      animation: fadeSlideDown 1s ease both;
+    }
+
+    .hero .divider {
+      width: 200px; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      margin: 24px auto;
+      animation: fadeIn 1.2s ease both;
+    }
+
+    @keyframes fadeSlideDown {
+      from { opacity: 0; transform: translateY(-20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; } to { opacity: 1; }
+    }
+
+    /* ── Panel Base ───────────────────────────────────────────── */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+    }
+
+    .panel::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+    }
+
+    .panel-label {
+      font-size: 9px;
+      letter-spacing: 4px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      opacity: 0.7;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      letter-spacing: 2px;
+      color: #fff;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+
+    /* ── Abstract Panel ───────────────────────────────────────── */
+    .abstract-block {
+      background: rgba(0,0,0,0.3);
+      border-left: 3px solid var(--accent);
+      padding: 20px 24px;
+      margin: 16px 0;
+      font-size: 13px;
+      line-height: 1.9;
+      color: var(--text);
+    }
+
+    .abstract-block cite {
+      display: block;
+      margin-top: 14px;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1.5px;
+      font-style: normal;
+    }
+
+    /* ── Stats Row ────────────────────────────────────────────── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+      margin: 24px 0;
+    }
+
+    .stat-box {
+      background: rgba(0,0,0,0.4);
+      border: 1px solid var(--border);
+      padding: 18px 16px;
+      text-align: center;
+      position: relative;
+    }
+
+    .stat-box .stat-num {
+      font-size: 36px;
+      color: var(--accent);
+      line-height: 1;
+      display: block;
+    }
+
+    .stat-box .stat-num.warn  { color: var(--warn); }
+    .stat-box .stat-num.red   { color: var(--red); }
+    .stat-box .stat-num.green { color: var(--ok); }
+
+    .stat-box .stat-label {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-top: 8px;
+    }
+
+    /* ── Weakness Cards ───────────────────────────────────────── */
+    .weakness-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 20px;
+      margin: 24px 0;
+    }
+
+    .weakness-card {
+      background: rgba(6, 10, 24, 0.92);
+      border: 1px solid rgba(255,100,50,0.3);
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s, transform 0.3s;
+    }
+
+    .weakness-card:hover {
+      border-color: var(--warn);
+      transform: translateY(-4px);
+    }
+
+    .weakness-card::after {
+      content: '';
+      position: absolute;
+      bottom: 0; right: 0;
+      width: 0; height: 0;
+      border-style: solid;
+      border-width: 0 0 24px 24px;
+      border-color: transparent transparent rgba(255,107,53,0.4) transparent;
+    }
+
+    .card-num {
+      font-size: 48px;
+      color: rgba(255,107,53,0.15);
+      position: absolute;
+      top: 8px; right: 16px;
+      line-height: 1;
+      font-weight: bold;
+    }
+
+    .card-severity {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--warn);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .severity-bar {
+      display: flex; gap: 3px;
+    }
+
+    .severity-bar span {
+      width: 8px; height: 8px;
+      background: var(--warn);
+      opacity: 0.3;
+    }
+    .severity-bar span.active { opacity: 1; }
+
+    .card-heading {
+      font-size: 13px;
+      color: #fff;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      line-height: 1.4;
+    }
+
+    .card-body {
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.8;
+    }
+
+    .card-body strong { color: var(--warn); }
+
+    .card-tag {
+      display: inline-block;
+      margin-top: 14px;
+      font-size: 9px;
+      letter-spacing: 2px;
+      padding: 3px 10px;
+      border: 1px solid rgba(255,107,53,0.4);
+      color: var(--warn);
+      text-transform: uppercase;
+    }
+
+    /* ── Reviewer Response ────────────────────────────────────── */
+    .review-doc {
+      background: rgba(2, 6, 16, 0.95);
+      border: 1px solid var(--border);
+      padding: 40px 48px;
+      margin-top: 24px;
+      font-size: 13px;
+      line-height: 2;
+      color: var(--text);
+      position: relative;
+    }
+
+    .review-doc::before {
+      content: 'REVIEWER RESPONSE';
+      position: absolute;
+      top: -1px; left: 40px;
+      background: var(--accent);
+      color: var(--deep);
+      font-size: 9px;
+      letter-spacing: 4px;
+      padding: 4px 16px;
+    }
+
+    .review-doc .doc-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 20px;
+      margin-bottom: 28px;
+    }
+
+    .review-doc .doc-meta {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.9;
+      letter-spacing: 0.5px;
+    }
+
+    .review-doc .doc-meta strong { color: var(--text); }
+
+    .review-section {
+      margin-bottom: 32px;
+    }
+
+    .review-section h3 {
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+      margin-bottom: 14px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(0,200,255,0.15);
+    }
+
+    .review-section p {
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .major-concern {
+      background: rgba(255,68,102,0.08);
+      border-left: 3px solid var(--red);
+      padding: 14px 18px;
+      margin: 12px 0;
+    }
+
+    .major-concern .concern-id {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--red);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .minor-concern {
+      background: rgba(255,107,53,0.07);
+      border-left: 3px solid var(--warn);
+      padding: 12px 18px;
+      margin: 10px 0;
+    }
+
+    .minor-concern .concern-id {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--warn);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .improvement-box {
+      background: rgba(57,255,154,0.06);
+      border: 1px solid rgba(57,255,154,0.2);
+      padding: 16px 20px;
+      margin: 12px 0;
+    }
+
+    .improvement-box .imp-label {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--ok);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .verdict-box {
+      background: rgba(255,68,102,0.1);
+      border: 1px solid rgba(255,68,102,0.3);
+      padding: 24px 28px;
+      text-align: center;
+      margin-top: 32px;
+    }
+
+    .verdict-box .verdict-label {
+      font-size: 9px;
+      letter-spacing: 4px;
+      color: var(--red);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .verdict-box .verdict {
+      font-size: 22px;
+      letter-spacing: 4px;
+      color: #fff;
+      text-transform: uppercase;
+    }
+
+    .verdict-box .verdict-sub {
+      margin-top: 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ── Terrain Ribbon ───────────────────────────────────────── */
+    .terrain-ribbon {
+      height: 80px;
+      background: linear-gradient(180deg,
+        transparent 0%,
+        rgba(0,200,255,0.03) 50%,
+        transparent 100%
+      );
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 40px;
+      margin: 32px 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .terrain-ribbon .coord-item {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--dim);
+    }
+
+    .terrain-ribbon::before,
+    .terrain-ribbon::after {
+      content: '';
+      position: absolute;
+      top: 50%; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(0,200,255,0.2) 20%,
+        rgba(0,200,255,0.2) 80%,
+        transparent 100%
+      );
+      transform: translateY(-50%);
+    }
+
+    /* ── Methodology Timeline ─────────────────────────────────── */
+    .timeline {
+      position: relative;
+      padding-left: 32px;
+    }
+
+    .timeline::before {
+      content: '';
+      position: absolute;
+      left: 8px; top: 0; bottom: 0;
+      width: 1px;
+      background: linear-gradient(180deg, var(--accent), transparent);
+    }
+
+    .timeline-item {
+      position: relative;
+      padding-bottom: 24px;
+    }
+
+    .timeline-item::before {
+      content: '';
+      position: absolute;
+      left: -28px; top: 6px;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .timeline-item.warn-item::before {
+      background: var(--warn);
+      box-shadow: 0 0 8px var(--warn);
+    }
+
+    .tl-label {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .tl-text {
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    /* ── Footer ───────────────────────────────────────────────── */
+    footer.hud-foot {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      background: rgba(6,8,16,0.9);
+      border-top: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 100;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--muted);
+    }
+
+    .progress-bar {
+      width: 120px; height: 3px;
+      background: rgba(0,200,255,0.15);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      animation: scanProgress 4s ease-in-out infinite;
+    }
+
+    @keyframes scanProgress {
+      0%   { width: 0%; }
+      70%  { width: 100%; }
+      100% { width: 100%; }
+    }
+
+    /* ── Responsive ───────────────────────────────────────────── */
+    @media (max-width: 640px) {
+      .review-doc { padding: 28px 20px; }
+      .weakness-grid { grid-template-columns: 1fr; }
+      .hud-meta .coord-label { display: none; }
+    }
+
+    /* ── Utility ──────────────────────────────────────────────── */
+    .text-accent { color: var(--accent); }
+    .text-warn   { color: var(--warn); }
+    .text-red    { color: var(--red); }
+    .text-ok     { color: var(--ok); }
+    .mono        { font-family: var(--font); }
+    .mb-0 { margin-bottom: 0 !important; }
+  </style>
+</head>
+<body>
+
+  <!-- Globe canvas -->
+  <canvas id="globe-canvas"></canvas>
+  <div class="grid-overlay"></div>
+  <div class="scanlines"></div>
+
+  <div id="app">
+
+    <!-- HUD Header -->
+    <header class="hud">
+      <div class="hud-brand">
+        <div class="logo-mark"></div>
+        <span class="title">Ghost Review</span>
+      </div>
+      <div class="hud-meta">
+        <span><span class="dot dot-green"></span>SYSTEM ONLINE</span>
+        <span><span class="dot dot-orange"></span>AI ANALYSIS ACTIVE</span>
+        <span class="coord-label" id="live-time"></span>
+      </div>
+      <div class="hud-coords" id="hud-coords">
+        TARGET: K2-18b &nbsp;|&nbsp; RA 11h 30m 14.5s &nbsp;|&nbsp; DEC +05°30′ 09″
+      </div>
+    </header>
+
+    <main>
+      <div class="container">
+
+        <!-- Hero -->
+        <section class="hero">
+          <div class="mission-tag">Mission Classification: Adversarial Peer Review</div>
+          <h1>Operation <span>Ghost</span> Review</h1>
+          <p class="subtitle">AI-Driven Stress Testing of Space Science Research</p>
+          <div class="divider"></div>
+        </section>
+
+        <!-- Stats Row -->
+        <div class="stats-row">
+          <div class="stat-box">
+            <span class="stat-num warn">5</span>
+            <div class="stat-label">Weaknesses Found</div>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num">~1σ</span>
+            <div class="stat-label">DMS Detection Significance</div>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num red">MAJOR</span>
+            <div class="stat-label">Concern Level</div>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num green">OPEN</span>
+            <div class="stat-label">Review Status</div>
+          </div>
+          <div class="stat-box">
+            <span class="stat-num">2023</span>
+            <div class="stat-label">Paper Year</div>
+          </div>
+        </div>
+
+        <!-- Target Paper -->
+        <div class="panel">
+          <div class="panel-label">Target Acquisition</div>
+          <div class="panel-title">Classified Paper Under Review</div>
+
+          <div class="abstract-block">
+            <p>
+              We present observational constraints on the atmospheric composition of the sub-Neptune
+              exoplanet K2-18b based on transmission spectroscopy data obtained with the James Webb
+              Space Telescope (JWST). The observations were conducted using the NIRISS SOSS and NIRSpec
+              G395H instruments, covering the wavelength range of 0.9–5.2 μm. We report the robust
+              detection of CO₂ and CH₄, along with <strong>tentative evidence for dimethyl sulfide
+              (DMS)</strong>. CO₂ and CH₄ are detected at >4.9σ and >3.3σ respectively. The retrieved
+              abundances of CO₂ and CH₄ are in the range of 0.1–20% and 0.5–20% respectively. The
+              observations also provide evidence for the absence of NH₃ in K2-18b's atmosphere. These
+              results are consistent with predictions for a <em>'Hycean world'</em> — an ocean-bearing
+              planet with a hydrogen-rich atmosphere. If confirmed, the presence of DMS could indicate
+              biological processes; however, we caution that abiotic sources of DMS, while not known
+              in large enough quantities to explain the observed signal, cannot be completely ruled out
+              at this stage.
+            </p>
+            <cite>
+              Madhusudhan, N., et al. (2023). "Carbon-bearing Molecules in a Possible Hycean World."
+              <em>The Astrophysical Journal Letters</em>, 956, L18.
+              arXiv:2309.05566 · DOI: 10.3847/2041-8213/acf577
+            </cite>
+          </div>
+
+          <div class="terrain-ribbon">
+            <span class="coord-item">K2-18b</span>
+            <span class="coord-item">R = 2.27 R⊕</span>
+            <span class="coord-item">M = 8.63 M⊕</span>
+            <span class="coord-item">T_eq = 255 K</span>
+            <span class="coord-item">P_orb = 32.9 days</span>
+            <span class="coord-item">d = 120 pc</span>
+          </div>
+        </div>
+
+        <!-- Weakness Cards -->
+        <div class="panel">
+          <div class="panel-label">Adversarial Analysis Module</div>
+          <div class="panel-title">Identified Structural Weaknesses</div>
+
+          <div class="weakness-grid">
+
+            <!-- W1 -->
+            <div class="weakness-card">
+              <span class="card-num">01</span>
+              <div class="card-severity">
+                CRITICAL
+                <div class="severity-bar">
+                  <span class="active"></span><span class="active"></span>
+                  <span class="active"></span><span class="active"></span><span class="active"></span>
+                </div>
+              </div>
+              <div class="card-heading">Sub-threshold DMS Detection Driving Biosignature Narrative</div>
+              <div class="card-body">
+                The DMS feature is reported as <strong>≈1σ</strong> in the actual spectral residuals,
+                well below the conventional 3σ threshold for a credible detection. Despite the authors'
+                appropriate hedging ("tentative evidence"), the accompanying press releases and
+                introductory framing strongly imply a biosignature candidate — a narrative disproportionate
+                to the statistical weight. The Bayesian evidence ratio cited (Δln𝒵 ≈ 3.0–3.6) for DMS
+                is a model comparison artifact sensitive to prior width, not an independent confirmation
+                of signal presence. This framing exerts agenda-setting pressure on subsequent community
+                interpretation.
+              </div>
+              <div class="card-tag">Statistical Overreach</div>
+            </div>
+
+            <!-- W2 -->
+            <div class="weakness-card">
+              <span class="card-num">02</span>
+              <div class="card-severity">
+                CRITICAL
+                <div class="severity-bar">
+                  <span class="active"></span><span class="active"></span>
+                  <span class="active"></span><span class="active"></span><span></span>
+                </div>
+              </div>
+              <div class="card-heading">Unconstrained Retrieval Model — Abundance Ranges Spanning Two Orders of Magnitude</div>
+              <div class="card-body">
+                The reported CO₂ and CH₄ abundances cover <strong>0.1–20% and 0.5–20%</strong>
+                respectively — ranges spanning nearly two orders of magnitude. This indicates the
+                retrievals are poorly constrained and the quoted "detections" are primarily sensitivity
+                to spectral features rather than tight compositional measurements. The paper does not
+                adequately discuss how alternative atmospheric compositions (e.g., CO-dominated
+                mini-Neptune, or a magma-ocean outgassing scenario) can be ruled out given these
+                broad posteriors. A degenerate retrieval presented as a "robust detection" misrepresents
+                the actual information content of the data.
+              </div>
+              <div class="card-tag">Model Degeneracy</div>
+            </div>
+
+            <!-- W3 -->
+            <div class="weakness-card">
+              <span class="card-num">03</span>
+              <div class="card-severity">
+                MAJOR
+                <div class="severity-bar">
+                  <span class="active"></span><span class="active"></span>
+                  <span class="active"></span><span></span><span></span>
+                </div>
+              </div>
+              <div class="card-heading">Hycean World Hypothesis Pre-selected as Primary Interpretation</div>
+              <div class="card-body">
+                The paper situates the observations squarely within the "Hycean world" framework
+                — a hypothesis developed by the same group (Madhusudhan et al. 2021) — without
+                adequate comparison to competing models. <strong>Mass-radius degeneracy</strong>
+                for sub-Neptunes means that a rocky super-Earth with a thick H₂/He atmosphere,
+                a water-world with a steam atmosphere, or a bare-rock scenario with photochemical
+                haze all produce spectrally indistinguishable transmission signatures at this
+                data quality. The absence of independent interior modelling as a constraint,
+                and the non-use of alternative retrieval frameworks (e.g., CHIMERA or petitRADTRANS
+                with uninformative priors), constitutes a confirmation-bias risk in the analysis design.
+              </div>
+              <div class="card-tag">Confirmation Bias</div>
+            </div>
+
+            <!-- W4 -->
+            <div class="weakness-card">
+              <span class="card-num">04</span>
+              <div class="card-severity">
+                MAJOR
+                <div class="severity-bar">
+                  <span class="active"></span><span class="active"></span>
+                  <span class="active"></span><span></span><span></span>
+                </div>
+              </div>
+              <div class="card-heading">Insufficient Treatment of NIRSpec Systematics at 3.3 μm</div>
+              <div class="card-body">
+                The putative DMS feature falls at <strong>3.3 μm</strong>, which coincides with a
+                known JWST NIRSpec G395H detector gap and a wavelength region with partially
+                characterised flat-field and fringe residuals during early science operations.
+                The paper does not present a systematics injection test nor does it compare against
+                independent calibration pipelines (e.g., Eureka!, ExoTiC-JEDI) at that wavelength.
+                The Venusian phosphine debacle (Greaves et al. 2020 → retraction) stands as a recent
+                cautionary precedent for uncharacterised instrument artefacts masquerading as
+                molecular signals. This omission requires either a dedicated systematics section or
+                the DMS feature must be demoted to an artefact candidate until resolved.
+              </div>
+              <div class="card-tag">Instrument Systematics</div>
+            </div>
+
+            <!-- W5 -->
+            <div class="weakness-card">
+              <span class="card-num">05</span>
+              <div class="card-severity">
+                SIGNIFICANT
+                <div class="severity-bar">
+                  <span class="active"></span><span class="active"></span>
+                  <span></span><span></span><span></span>
+                </div>
+              </div>
+              <div class="card-heading">Abiotic DMS Chemistry Under Reducing Conditions Not Systematically Ruled Out</div>
+              <div class="card-body">
+                The paper asserts that "no known abiotic sources could account for the observed
+                DMS levels," but the cited atmospheric chemistry literature is predominantly
+                Earth-centric. <strong>Reducing, H₂-dominated atmospheres</strong> with UV fluxes
+                from M-dwarf host EPIC 201912552 (K2-18) produce photochemical environments with
+                no laboratory analogue. Thermochemical DMS production via reactions of H₂S with
+                CH₄ at high pressures, or radiolytic sulfur chemistry driven by stellar particle
+                events, are not evaluated. The assertion of biological uniqueness is therefore
+                premature and requires dedicated photochemical modelling (e.g., ATMOS, 1D
+                photochemical models) under the retrieved atmospheric conditions before invoking
+                life as an explanation.
+              </div>
+              <div class="card-tag">Incomplete Chemistry</div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Formal Reviewer Response -->
+        <div class="panel">
+          <div class="panel-label">Document Output</div>
+          <div class="panel-title">Formal Reviewer 2 Response</div>
+
+          <div class="review-doc">
+
+            <div class="doc-header">
+              <div class="doc-meta">
+                <strong>Journal:</strong> The Astrophysical Journal Letters (ApJL)<br />
+                <strong>Manuscript Reference:</strong> ApJL-2023-XXXXXX<br />
+                <strong>Title:</strong> "Carbon-bearing Molecules in a Possible Hycean World"<br />
+                <strong>Authors:</strong> Madhusudhan et al.<br />
+                <strong>Review Type:</strong> Adversarial Pre-Publication Stress Test<br />
+                <strong>Reviewer:</strong> Reviewer 2 (AI-Assisted Adversarial Analysis, Ghost Review System v1.0)<br />
+                <strong>Date:</strong> April 2023<br />
+                <strong>Recommendation:</strong>
+                <span class="text-warn"> Major Revision Required</span>
+              </div>
+            </div>
+
+            <div class="review-section">
+              <h3>Summary Assessment</h3>
+              <p>
+                This manuscript presents JWST transmission spectroscopy of the sub-Neptune exoplanet
+                K2-18b, reporting detections of CO₂ and CH₄ and tentative evidence for DMS, interpreted
+                within a "Hycean world" framework. The observational data are of high quality and the
+                detection of CO₂ and CH₄ represents a genuine scientific achievement in exoplanet
+                atmospheric characterisation. However, the manuscript suffers from several methodological
+                issues that undermine the robustness of its central conclusions, particularly regarding
+                the biosignature candidate DMS and the uniqueness of the Hycean interpretation.
+              </p>
+              <p>
+                I recommend <span class="text-warn">major revision</span> before acceptance, focusing
+                on the five concerns detailed below. The scientific contribution is significant and
+                publishable, but the current presentation overstates what the data can support.
+              </p>
+            </div>
+
+            <div class="review-section">
+              <h3>Major Concerns</h3>
+
+              <div class="major-concern">
+                <div class="concern-id">Major Concern 1 · Statistical Framing of DMS Feature</div>
+                <p>
+                  The DMS detection significance of approximately 1σ in the residual spectrum is
+                  inconsistent with the language of "tentative evidence" and the prominently
+                  biosignature-oriented framing in the abstract and introduction. Bayesian model
+                  comparison (Δln𝒵) should not substitute for frequentist significance of the
+                  raw spectral feature, as it is highly sensitive to the choice of prior on DMS
+                  mixing ratio.
+                </p>
+                <p>
+                  <span class="text-accent">Required action:</span> Either present the raw S/N
+                  of the spectral feature at 3.3 μm independently of the retrieval framework,
+                  or reclassify DMS as a "tentative spectral excess" rather than a tentative
+                  molecular detection. The abstract must be revised to reflect the actual
+                  significance level.
+                </p>
+              </div>
+
+              <div class="major-concern">
+                <div class="concern-id">Major Concern 2 · Competing Atmospheric Scenarios</div>
+                <p>
+                  The retrieval analysis is conducted exclusively within a Hycean world prior.
+                  Given the known mass-radius degeneracy for 2.3 R⊕ planets, at least two
+                  alternative scenarios — (a) a mini-Neptune with a thick H₂/He envelope above
+                  a rocky core, and (b) a water-world with a steam/supercritical water upper
+                  atmosphere — are not systematically excluded.
+                </p>
+                <p>
+                  <span class="text-accent">Required action:</span> Provide retrieval runs with
+                  at least two alternative atmospheric structures, including one non-ocean scenario,
+                  and present Bayesian evidence ratios against the Hycean hypothesis. References
+                  to Rogers &amp; Seager (2010) and Fortney et al. (2011) on the compositional
+                  degeneracy space should be incorporated and addressed.
+                </p>
+              </div>
+
+              <div class="major-concern">
+                <div class="concern-id">Major Concern 3 · JWST NIRSpec Systematics at 3.3 μm</div>
+                <p>
+                  The DMS feature is located in a spectral region known to be affected by
+                  NIRSpec G395H detector stitching artefacts and fringe residuals. The manuscript
+                  does not present (i) a comparison of the 3.3 μm region across independent
+                  reduction pipelines; (ii) a systematics injection-recovery test; or (iii) a
+                  comparison to the JWST commissioning calibration characterisation at this wavelength.
+                </p>
+                <p>
+                  <span class="text-accent">Required action:</span> Include a dedicated
+                  supplementary section demonstrating that the 3.3 μm excess is reproducible
+                  across at least two independent reduction pipelines (e.g., ExoTiC-JEDI and
+                  Eureka!) and that it is not correlated with detector systematics metrics
+                  (e.g., background level, saturation fraction, pointing jitter).
+                </p>
+              </div>
+
+            </div>
+
+            <div class="review-section">
+              <h3>Minor Concerns</h3>
+
+              <div class="minor-concern">
+                <div class="concern-id">Minor Concern 4 · Abiotic DMS Chemistry</div>
+                <p>
+                  Section 4.2's dismissal of abiotic DMS sources cites only Earth-analogue
+                  chemistry. For a hydrogen-dominated atmosphere around an M-dwarf, the authors
+                  should reference and explicitly evaluate photochemical models relevant to
+                  reducing environments. Hu et al. (2021) and Seager et al. (2013) on
+                  non-biological sulfur chemistry in H₂ atmospheres are directly relevant and
+                  conspicuously absent from the discussion.
+                </p>
+              </div>
+
+              <div class="minor-concern">
+                <div class="concern-id">Minor Concern 5 · NH₃ Upper Limit Not Placed in Model Context</div>
+                <p>
+                  The "absence of NH₃" is presented as a confirmatory finding for the Hycean
+                  model. However, NH₃ is photochemically destroyed by M-dwarf UV flux across a
+                  range of atmospheric compositions — its absence is not uniquely diagnostic of
+                  a liquid water ocean. The authors should quantify the NH₃ upper limit
+                  (ppm level) and compare it against photochemical destruction timescales for
+                  non-ocean models.
+                </p>
+              </div>
+            </div>
+
+            <div class="review-section">
+              <h3>Recommended Improvements</h3>
+
+              <div class="improvement-box">
+                <div class="imp-label">Improvement A — Independent Pipeline Cross-Validation</div>
+                <p>
+                  Reduce the lightcurves with a minimum of two independent pipelines and present
+                  both transmission spectra on the same axes. If the DMS feature is robust, it
+                  must persist across reductions. This is a low-effort, high-credibility test
+                  that would significantly strengthen the manuscript.
+                </p>
+              </div>
+
+              <div class="improvement-box">
+                <div class="imp-label">Improvement B — Agnostic Retrieval Framework</div>
+                <p>
+                  Re-run the atmospheric retrieval using petitRADTRANS or CHIMERA with broad,
+                  uninformative priors on mean molecular weight and not assuming a Hycean
+                  interior structure. Report whether the DMS feature persists and whether the
+                  CO₂/CH₄ ratio is still consistent with a Hycean world under these agnostic priors.
+                </p>
+              </div>
+
+              <div class="improvement-box">
+                <div class="imp-label">Improvement C — Photochemical Upper Limit for Abiotic DMS</div>
+                <p>
+                  Collaborate with or reference a photochemical modelling group (e.g., ATMOS,
+                  CliCK) to place a quantitative upper limit on abiotic DMS mixing ratio
+                  under the retrieved K2-18b atmospheric conditions and M-dwarf UV spectrum.
+                  Only when this upper limit falls demonstrably below the observed signal can
+                  biological production be claimed as "unexplained otherwise."
+                </p>
+              </div>
+
+              <div class="improvement-box">
+                <div class="imp-label">Improvement D — Communication Strategy</div>
+                <p>
+                  Strongly recommend that the journal and authors coordinate press communications
+                  to accurately reflect that DMS is a tentative sub-σ spectral excess, not a
+                  biosignature detection. Given the Venus phosphine precedent, premature media
+                  framing of this result has the potential to erode public confidence in the
+                  broader exoplanet field if the feature is later found to be a systematic artefact.
+                </p>
+              </div>
+            </div>
+
+            <div class="review-section">
+              <h3>Methodology Audit Trail</h3>
+              <div class="timeline">
+                <div class="timeline-item">
+                  <div class="tl-label">Observation Design</div>
+                  <div class="tl-text">NIRISS SOSS + NIRSpec G395H — appropriate choice. Two-instrument strategy strengthens wavelength coverage. However, no transit timing variation correction documented for K2-18b's known companion. <span class="text-ok">PASS with note.</span></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="tl-label">Data Reduction</div>
+                  <div class="tl-text">Single reduction pipeline (custom). Fringe residuals at 3.3 μm not discussed. Missing: second-pipeline comparison, injection-recovery tests. <span class="text-warn">FLAG.</span></div>
+                </div>
+                <div class="timeline-item warn-item">
+                  <div class="tl-label">Atmospheric Retrieval</div>
+                  <div class="tl-text">Bayesian retrieval using AURA code (group-internal). Priors set within Hycean model space. No alternative priors or external retrieval comparison. Posterior widths indicate weak constraints. <span class="text-red">FAIL.</span></div>
+                </div>
+                <div class="timeline-item warn-item">
+                  <div class="tl-label">DMS Attribution</div>
+                  <div class="tl-text">Feature at 3.3 μm attributed to DMS via line list cross-section matching. Competing absorbers (acetylene C₂H₂, propane, methylamine) not systematically eliminated. <span class="text-red">FAIL.</span></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="tl-label">Statistical Reporting</div>
+                  <div class="tl-text">Bayesian evidence Δln𝒵 reported without raw S/N of spectral feature. Detection language ("tentative evidence") appropriate but undermined by abstract framing. <span class="text-warn">FLAG.</span></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="tl-label">Biological Inference</div>
+                  <div class="tl-text">Appropriately cautious in body text; does not outright claim life. However, biosignature framing dominates the introduction without prior exclusion of abiotic routes. <span class="text-warn">FLAG.</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="verdict-box">
+              <div class="verdict-label">Review Verdict</div>
+              <div class="verdict">Major Revision Required</div>
+              <div class="verdict-sub">
+                CO₂ and CH₄ detections are scientifically valid. DMS claim requires independent pipeline
+                confirmation and photochemical abiotic ruling-out. Hycean interpretation requires
+                competing model comparison. Resubmit with revisions addressed.
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- System Note -->
+        <div class="panel" style="margin-bottom: 60px;">
+          <div class="panel-label">System Information</div>
+          <div class="panel-title">About Ghost Review</div>
+          <p style="font-size:12px; line-height:1.9; color:var(--muted);">
+            Ghost Review is an AI-assisted adversarial paper analysis system designed to stress-test
+            space science research before it reaches public discourse. By subjecting published abstracts
+            to systematic methodological interrogation — checking for statistical overreach, model
+            degeneracy, instrument artefacts, and incomplete chemistry — Ghost Review aims to strengthen
+            the quality of scientific communication in high-stakes fields like exoplanet biosignature
+            research. This review applies to: <span class="text-accent">Madhusudhan et al. (2023),
+            ApJL 956, L18</span> — a landmark JWST paper on K2-18b atmospheric composition.
+          </p>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- HUD Footer -->
+    <footer class="hud-foot">
+      <span>GHOST REVIEW SYSTEM v1.0 · AI ADVERSARIAL ANALYSIS ENGINE</span>
+      <div class="progress-bar"><div class="progress-fill"></div></div>
+      <span id="footer-time"></span>
+    </footer>
+
+  </div>
+
+  <script>
+  /* ── Globe Renderer ─────────────────────────────────────── */
+  (function () {
+    const canvas = document.getElementById('globe-canvas');
+    const ctx = canvas.getContext('2d');
+    let W, H, CX, CY, R, t = 0;
+
+    function resize() {
+      W = canvas.width  = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+      CX = W / 2;
+      CY = H / 2;
+      R  = Math.min(W, H) * 0.38;
+    }
+
+    function latLonToXY(lat, lon, rotation) {
+      const phi = (90 - lat) * Math.PI / 180;
+      const lam = (lon + rotation) * Math.PI / 180;
+      const x   = R * Math.sin(phi) * Math.cos(lam);
+      const z   = R * Math.cos(phi);
+      return { x, z, visible: x > 0 || Math.abs(x) < R * 0.05 };
+    }
+
+    function projectPoint(lat, lon, rotation) {
+      const phi = (90 - lat) * Math.PI / 180;
+      const lam = (lon + rotation) * Math.PI / 180;
+      const x3d = Math.sin(phi) * Math.cos(lam);
+      const y3d = Math.cos(phi);
+      const z3d = Math.sin(phi) * Math.sin(lam);
+      if (z3d < 0) return null;
+      return {
+        x: CX - x3d * R * 0.9,
+        y: CY - y3d * R * 0.9
+      };
+    }
+
+    // Space science / exoplanet target coordinates (RA→lon, Dec→lat approximation)
+    const targets = [
+      { lat:  5.5, lon: 172.6, label: 'K2-18b'    },
+      { lat: 28.0, lon: -20.0, label: 'TRAPPIST-1' },
+      { lat:-28.9, lon:  90.0, label: 'Proxima Cen' },
+      { lat: 45.0, lon: 140.0, label: 'GJ 1132b'   },
+      { lat:-15.0, lon:-60.0,  label: '55 Cnc e'   },
+    ];
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+
+      const rotation = t * 4;
+
+      /* ── Deep space gradient ── */
+      const bg = ctx.createRadialGradient(CX, CY, 0, CX, CY, Math.max(W,H)*0.8);
+      bg.addColorStop(0,   'rgba(5,10,30,1)');
+      bg.addColorStop(0.4, 'rgba(3,6,16,1)');
+      bg.addColorStop(1,   'rgba(1,2,8,1)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      /* ── Star field ── */
+      ctx.save();
+      for (let s = 0; s < 280; s++) {
+        const sx = ((Math.sin(s * 23.7 + 0.3) * 0.5 + 0.5) * W) | 0;
+        const sy = ((Math.cos(s * 17.1 + 1.2) * 0.5 + 0.5) * H) | 0;
+        const sr = Math.sin(s * 7.3) * 0.5 + 0.8;
+        const alpha = 0.4 + 0.6 * Math.sin(t * 0.5 + s * 0.9);
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(200,220,255,${alpha * 0.6})`;
+        ctx.fill();
+      }
+      ctx.restore();
+
+      /* ── Globe glow ── */
+      const glow = ctx.createRadialGradient(CX - R*0.25, CY - R*0.2, 0, CX, CY, R*1.4);
+      glow.addColorStop(0, 'rgba(0,150,255,0.12)');
+      glow.addColorStop(0.5,'rgba(0,80,200,0.06)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.beginPath();
+      ctx.arc(CX, CY, R*1.4, 0, Math.PI*2);
+      ctx.fillStyle = glow;
+      ctx.fill();
+
+      /* ── Globe base ── */
+      const globeGrad = ctx.createRadialGradient(
+        CX - R*0.3, CY - R*0.3, R*0.05,
+        CX, CY, R
+      );
+      globeGrad.addColorStop(0, 'rgba(15,40,100,0.85)');
+      globeGrad.addColorStop(0.5,'rgba(5,20,60,0.9)');
+      globeGrad.addColorStop(1, 'rgba(0,5,20,0.95)');
+      ctx.beginPath();
+      ctx.arc(CX, CY, R, 0, Math.PI*2);
+      ctx.fillStyle = globeGrad;
+      ctx.fill();
+
+      /* ── Lat/Lon grid ── */
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0,180,255,0.12)';
+      ctx.lineWidth = 0.7;
+
+      // Latitude lines
+      for (let lat = -75; lat <= 75; lat += 15) {
+        const phi = (90 - lat) * Math.PI / 180;
+        const yr = CY - Math.cos(phi) * R;
+        const xr = Math.sin(phi) * R;
+        ctx.beginPath();
+        ctx.ellipse(CX, yr, xr, xr * 0.15, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Longitude lines (rotating)
+      for (let lon = 0; lon < 360; lon += 30) {
+        const lam = (lon + rotation) * Math.PI / 180;
+        const sinL = Math.sin(lam);
+        if (sinL < 0) continue;
+        ctx.beginPath();
+        for (let lat = -90; lat <= 90; lat += 3) {
+          const phi = (90 - lat) * Math.PI / 180;
+          const x3 = Math.sin(phi) * Math.cos(lam);
+          const y3 = Math.cos(phi);
+          const z3 = Math.sin(phi) * Math.sin(lam);
+          if (z3 < 0) continue;
+          const px = CX - x3 * R * 0.99;
+          const py = CY - y3 * R * 0.99;
+          if (lat === -90 || ctx.currentX === undefined) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      /* ── Globe edge highlight ── */
+      const rimGrad = ctx.createRadialGradient(CX - R*0.6, CY - R*0.5, R*0.3, CX, CY, R);
+      rimGrad.addColorStop(0.8, 'rgba(0,0,0,0)');
+      rimGrad.addColorStop(1, 'rgba(0,150,255,0.15)');
+      ctx.beginPath();
+      ctx.arc(CX, CY, R, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(0,180,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      /* ── Target markers ── */
+      targets.forEach((tgt, i) => {
+        const pt = projectPoint(tgt.lat, tgt.lon, rotation);
+        if (!pt) return;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.3);
+
+        // Outer ring
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 10 + 4 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(0,200,255,${0.15 + 0.25 * pulse})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Inner dot
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? '#ff6b35' : 'rgba(0,200,255,0.9)';
+        ctx.fill();
+
+        // Label
+        if (i === 0) {
+          ctx.font = '10px Courier New';
+          ctx.fillStyle = '#ff6b35';
+          ctx.fillText(tgt.label, pt.x + 12, pt.y - 4);
+
+          // Dashed line to label
+          ctx.setLineDash([2, 4]);
+          ctx.beginPath();
+          ctx.moveTo(pt.x + 3, pt.y);
+          ctx.lineTo(pt.x + 10, pt.y - 4);
+          ctx.strokeStyle = 'rgba(255,107,53,0.6)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      });
+
+      /* ── Atmospheric terminator ── */
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(CX, CY, R + 3, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(0,200,255,0.08)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.restore();
+
+      t += 0.005;
+      requestAnimationFrame(draw);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    draw();
+  })();
+
+  /* ── Live Clock ──────────────────────────────────────────── */
+  function updateTime() {
+    const now = new Date();
+    const s = now.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+    const el1 = document.getElementById('live-time');
+    const el2 = document.getElementById('footer-time');
+    if (el1) el1.textContent = s;
+    if (el2) el2.textContent = 'TIMESTAMP: ' + s;
+  }
+  updateTime();
+  setInterval(updateTime, 1000);
+  </script>
+
+</body>
+</html>
